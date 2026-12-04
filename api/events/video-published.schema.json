@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:video:VideoPublished",
+  "title": "VideoPublished",
+  "$comment": "UC-03, UC-05. В каждом регионе video-api сохраняет событие и задачу индексации в одной транзакции с записью в published. Ключ задачи — (index, videoId), eventId берётся из intent_id. Воркер каждого региона пишет карточку в местный OpenSearch. Доставка не менее одного раза. При повторе карточка уже есть под тем же _id, воркер сверяет её с событием. Поле visible_at содержит время публикации в данном регионе и используется для замера свежести.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "video_id", "owner_id", "title", "duration_seconds", "published_at", "visible_at"],
+  "properties": {
+    "eventId": {"type": "string", "format": "uuid"},
+    "video_id": {"type": "string", "format": "uuid"},
+    "owner_id": {"type": "string", "format": "uuid"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 100},
+    "duration_seconds": {"type": "integer", "minimum": 1, "maximum": 1200},
+    "published_at": {"type": "string", "format": "date-time"},
+    "visible_at": {"type": "string", "format": "date-time"}
+  }
+}

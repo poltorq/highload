@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:video:VideoRepair",
+  "title": "VideoRepair",
+  "$comment": "UC-05. Событие создаёт scheduleRepair по запросу video-api или фонового воркера. Доставка из jobs не менее одного раза. Ключ — (job_kind, video_id), eventId берётся из jobs.event_id, epoch и target_region из jobs.payload. Для готового ролика воркер копирует исходник и сборку. Для принятого ролика с постоянной ошибкой копирует исходник и переносит причину ошибки. Повтор в том же поколении использует ту же задачу. При смене поколения прежний токен аренды перестаёт действовать.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "videoId", "epoch", "target_region"],
+  "properties": {
+    "eventId": {"type": "string", "format": "uuid"},
+    "videoId": {"type": "string", "format": "uuid"},
+    "epoch": {"type": "string", "format": "uuid"},
+    "target_region": {"type": "string", "minLength": 1}
+  }
+}

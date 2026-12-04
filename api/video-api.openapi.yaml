@@ -1,0 +1,963 @@
+openapi: 3.0.3
+info:
+  title: video-api
+  version: 1.0.0
+  description: API видеосервиса. Карточку и подписанную ссылку выдаёт только после публикации. Проверяет JWT автора локально.
+    Ответы не кэширует. Загрузка частей идёт через отдельный адрес и пул, указанный у пути /staging.
+servers:
+- url: https://video.example
+paths:
+  /api/v1/videos/{videoId}/playback:
+    get:
+      operationId: getPlayback
+      x-scenarios:
+      - UC-01
+      description: Читает опубликованную карточку из активного каталога. Токен действует до двух часов и даёт доступ только
+        к файлам выбранной сборки. По reportProof сервис телеметрии сверяет отчёт о первом кадре с идентификатором просмотра.
+      parameters:
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: videoId
+      - name: viewId
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Идентификатор запуска. При повторном запросе остаётся тем же.
+      responses:
+        '200':
+          description: Карточка, ссылка на общий манифест и токен для отчёта о первом кадре.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - card
+                - masterUrl
+                - expiresAt
+                - reportProof
+                properties:
+                  card:
+                    $ref: '#/components/schemas/Card'
+                  masterUrl:
+                    type: string
+                    format: uri
+                  expiresAt:
+                    type: string
+                    format: date-time
+                  reportProof:
+                    type: string
+                    maxLength: 512
+        '400':
+          description: INVALID_ID или INVALID_VIEW_ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND. Видео отсутствует или ещё не опубликовано.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED. Запрос можно повторить через Retry-After, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+        '503':
+          description: DEPENDENCY_UNAVAILABLE. Запрос можно повторить, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/search:
+    get:
+      operationId: searchTitles
+      x-scenarios:
+      - UC-03
+      description: Ищет подстроку в названии опубликованного ролика. Длину q считаем в кодовых точках Unicode до нормализации.
+        По умолчанию возвращаем до 20 карточек.
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description: q
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 20
+        description: limit
+      responses:
+        '200':
+          description: Корректный результат, включая пустой список.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Card'
+                    minItems: 0
+                    maxItems: 20
+        '400':
+          description: INVALID_QUERY или INVALID_LIMIT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED. Запрос можно повторить через Retry-After, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+        '503':
+          description: DEPENDENCY_UNAVAILABLE. Запрос можно повторить, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/home:
+    get:
+      operationId: getHome
+      x-scenarios:
+      - UC-04
+      description: По умолчанию выдаёт новые ролики. В режиме popular первую порцию берёт из свежего рейтинга, дальше показывает
+        новые без повторов. Если рейтинг недоступен, сразу показывает новые. Курсор действует 10 мин и задаёт, откуда продолжить.
+      parameters:
+      - name: mode
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - new
+          - popular
+          default: new
+        description: mode
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        description: cursor
+      responses:
+        '200':
+          description: До 20 карточек. Курсор равен null, если порций больше нет.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - items
+                - nextCursor
+                - effectiveMode
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Card'
+                    minItems: 0
+                    maxItems: 20
+                  nextCursor:
+                    type: string
+                    minLength: 1
+                    maxLength: 2048
+                    nullable: true
+                  effectiveMode:
+                    type: string
+                    enum:
+                    - new
+                    - popular
+        '400':
+          description: INVALID_CURSOR, INVALID_MODE или CURSOR_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED. Запрос можно повторить через Retry-After, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+        '503':
+          description: DEPENDENCY_UNAVAILABLE. Запрос можно повторить, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/uploads:
+    post:
+      operationId: createUpload
+      x-scenarios:
+      - UC-05
+      description: Часть весит 20 МБ, кроме последней. Клиент передаёт по одной SHA‑256 на каждую часть в порядке загрузки.
+        Тот же ключ и те же данные возвращают прежнюю сессию и срок её действия. Сессию записываем в обоих регионах до выдачи
+        ссылок. Ссылки на upload.video.example можно обновлять, пока действует сессия. Тот же ключ с другими данными даёт
+        409.
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Idempotency-Key
+      responses:
+        '201':
+          description: Сессия на 24 ч и подписанные ссылки для всех частей на постоянном адресе сервиса загрузки.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - uploadId
+                - videoId
+                - expiresAt
+                - partsExpiresAt
+                - partSizeBytes
+                - parts
+                properties:
+                  uploadId:
+                    type: string
+                    format: uuid
+                  videoId:
+                    type: string
+                    format: uuid
+                  expiresAt:
+                    type: string
+                    format: date-time
+                  partsExpiresAt:
+                    type: string
+                    format: date-time
+                  partSizeBytes:
+                    type: integer
+                    minimum: 20000000
+                    maximum: 20000000
+                  parts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Part'
+                    minItems: 1
+                    maxItems: 50
+        '400':
+          description: INVALID_PLAN или INVALID_TITLE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: UNAUTHENTICATED. Требуется действующий JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: IDEMPOTENCY_CONFLICT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: UPLOAD_EXPIRED. Срок этой сессии уже истёк.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: FILE_TOO_LARGE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED. Запрос можно повторить через Retry-After, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+        '503':
+          description: DEPENDENCY_UNAVAILABLE. Запрос можно повторить, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - title
+              - sizeBytes
+              - sha256Hex
+              - partSha256Base64
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                sizeBytes:
+                  type: integer
+                  minimum: 1
+                  maximum: 1000000000
+                sha256Hex:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                partSha256Base64:
+                  type: array
+                  items:
+                    type: string
+                    pattern: ^[A-Za-z0-9+/]{43}=$
+                  minItems: 1
+                  maxItems: 50
+      security:
+      - authorJwt: []
+  /api/v1/uploads/{uploadId}:
+    get:
+      operationId: getUploadStatus
+      x-scenarios:
+      - UC-05
+      description: При includeParts=true сервис смотрит принятые части в активном бакете и выдаёт новые ссылки на недостающие,
+        пока действует сессия. После смены пары перед выдачей ссылок записывает сессию во втором регионе. При failed отдаёт
+        причину ошибки в errorCode. Статусы ready и published записаны в обоих регионах.
+      parameters:
+      - name: uploadId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Идентификатор сессии загрузки.
+      - name: includeParts
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: includeParts
+      responses:
+        '200':
+          description: Статус загрузки и обработки ролика.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - uploadId
+                - videoId
+                - state
+                - expiresAt
+                properties:
+                  uploadId:
+                    type: string
+                    format: uuid
+                  videoId:
+                    type: string
+                    format: uuid
+                  state:
+                    type: string
+                    enum:
+                    - uploading
+                    - checking
+                    - processing
+                    - ready
+                    - published
+                    - failed
+                  expiresAt:
+                    type: string
+                    format: date-time
+                  receivedPartNumbers:
+                    type: array
+                    items:
+                      type: integer
+                      minimum: 1
+                      maximum: 50
+                    minItems: 0
+                    maxItems: 50
+                  parts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Part'
+                    minItems: 0
+                    maxItems: 50
+                  partsExpiresAt:
+                    type: string
+                    format: date-time
+                  errorCode:
+                    type: string
+                    enum:
+                    - FORMAT
+                    - VIDEO_CODEC
+                    - AUDIO_CODEC
+                    - DURATION
+                    - CHECKSUM
+                    - CORRUPT
+                    - TRANSCODE
+        '401':
+          description: UNAUTHENTICATED. Требуется действующий JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND. Один ответ для чужой и несуществующей сессии.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: INVALID_ID или INVALID_QUERY.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: UPLOAD_EXPIRED при запросе частей.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED. Запрос можно повторить через Retry-After, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+        '503':
+          description: DEPENDENCY_UNAVAILABLE. Запрос можно повторить, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - authorJwt: []
+  /api/v1/uploads/{uploadId}/complete:
+    post:
+      operationId: completeUpload
+      x-scenarios:
+      - UC-05
+      description: API отвечает 200 после проверки файла и записи исходника и владельца в обоих регионах. Повтор с тем же
+        uploadId возвращает результат приёма даже при ошибке последующего кодирования. У запроса нет тела.
+      parameters:
+      - name: uploadId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Идентификатор сессии загрузки.
+      responses:
+        '200':
+          description: Файл принят. При повторе идентификатор и время приёма остаются теми же.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - videoId
+                - acceptanceId
+                - acceptedAt
+                properties:
+                  videoId:
+                    type: string
+                    format: uuid
+                  acceptanceId:
+                    type: string
+                    format: uuid
+                  acceptedAt:
+                    type: string
+                    format: date-time
+        '401':
+          description: UNAUTHENTICATED. Требуется действующий JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND. Один ответ для чужой и несуществующей сессии.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: INVALID_ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: MISSING_PARTS или PRECONDITION_FAILED. Сначала завершить передачу частей.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '410':
+          description: UPLOAD_EXPIRED. Сессия истекла до подготовки приёма.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: FORMAT, VIDEO_CODEC, AUDIO_CODEC, DURATION, CHECKSUM или CORRUPT. Файл отклонён.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED. Запрос можно повторить через Retry-After, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+        '503':
+          description: DEPENDENCY_UNAVAILABLE. Запрос можно повторить, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - authorJwt: []
+  /api/v1/uploads/{uploadId}/publish:
+    post:
+      operationId: publishVideo
+      x-scenarios:
+      - UC-05
+      description: Ролик публикует владелец после записи готовых качеств в обоих регионах. Повтор с тем же uploadId возвращает
+        прежнюю ссылку. У запроса нет тела.
+      parameters:
+      - name: uploadId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Идентификатор сессии загрузки.
+      responses:
+        '200':
+          description: Ролик опубликован. Ссылка уже работает.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - videoId
+                - watchUrl
+                - publishedAt
+                properties:
+                  videoId:
+                    type: string
+                    format: uuid
+                  watchUrl:
+                    type: string
+                    format: uri
+                  publishedAt:
+                    type: string
+                    format: date-time
+        '401':
+          description: UNAUTHENTICATED. Требуется действующий JWT.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND. Один ответ для чужой и несуществующей сессии.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: INVALID_ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: VIDEO_NOT_READY. Публикация доступна после статуса ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED. Запрос можно повторить через Retry-After, если осталось время.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+        '503':
+          description: DEPENDENCY_UNAVAILABLE или RECOVERY_IN_PROGRESS. Второй регион недоступен или копия ранее готового
+            ролика ещё восстанавливается. Повторить с тем же uploadId.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              description: Сколько секунд ждать при RECOVERY_IN_PROGRESS.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - authorJwt: []
+  /staging/{uploadId}/{partNo}:
+    parameters:
+    - name: uploadId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: partNo
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+    put:
+      operationId: putPart
+      x-scenarios:
+      - UC-05
+      description: 'Клиент отправляет часть один раз. API сверяет разрешённые токеном метод, путь, срок, размер и SHA-256.
+        Сначала пишет во второй регион и сохраняет локальный буфер. После успешной записи во втором регионе пишет в активный.
+        Ответ 200 выдаётся только после двух записей. Если S3 сообщает, что ключ занят, API проверяет размер и хэш по HEAD.
+        Повтор той же части возвращает 200 после проверки двух копий.
+
+        '
+      security:
+      - UploadTicket: []
+      parameters:
+      - name: Content-Length
+        in: header
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 20000000
+        description: Если заголовок передан, API сверяет его с размером из токена.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '200':
+          description: Часть записана в обоих регионах.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AllowedOrigin'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartResult'
+        '400':
+          description: INVALID_PART. Неверный номер части или идентификатор сессии.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AllowedOrigin'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: INVALID_TICKET. Подпись, срок или параметры запроса не совпали с токеном.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AllowedOrigin'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: PART_CONFLICT. Под тем же ключом уже записаны другие данные.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AllowedOrigin'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: PART_TOO_LARGE. Размер части превышает размер из токена или 20 МБ.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AllowedOrigin'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: PART_MISMATCH. Размер или SHA-256 части не совпали с планом.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AllowedOrigin'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED. Повторить запрос через Retry-After, если осталось время.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AllowedOrigin'
+            Access-Control-Expose-Headers:
+              schema:
+                type: string
+                enum:
+                - Retry-After
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: REGION_UNAVAILABLE. Одну из записей не удалось подтвердить. Ту же часть можно отправить повторно.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AllowedOrigin'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    options:
+      operationId: preflightPart
+      x-scenarios:
+      - UC-05
+      description: Браузер проверяет, разрешён ли PUT с адреса веб-клиента. Запрос не создаёт часть.
+      security: []
+      parameters:
+      - name: Origin
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: Access-Control-Request-Method
+        in: header
+        required: true
+        schema:
+          type: string
+          enum:
+          - PUT
+      - name: Access-Control-Request-Headers
+        in: header
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Запрос разрешён.
+          headers:
+            Access-Control-Allow-Origin:
+              $ref: '#/components/headers/AllowedOrigin'
+            Access-Control-Allow-Methods:
+              schema:
+                type: string
+                enum:
+                - PUT
+            Access-Control-Allow-Headers:
+              description: Разрешает Content-Type.
+              schema:
+                type: string
+            Access-Control-Max-Age:
+              schema:
+                type: integer
+                example: 600
+        '403':
+          description: CORS_DENIED. Адрес, метод или заголовок не разрешён.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    servers:
+    - url: https://upload.video.example
+components:
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - requestId
+      properties:
+        code:
+          type: string
+          pattern: ^[A-Z_]{2,40}$
+        message:
+          type: string
+          maxLength: 300
+        requestId:
+          type: string
+          format: uuid
+    Card:
+      type: object
+      additionalProperties: false
+      required:
+      - videoId
+      - ownerId
+      - title
+      - durationSeconds
+      - publishedAt
+      properties:
+        videoId:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        durationSeconds:
+          type: integer
+          minimum: 1
+          maximum: 1200
+        publishedAt:
+          type: string
+          format: date-time
+    Part:
+      type: object
+      additionalProperties: false
+      required:
+      - partNumber
+      - sizeBytes
+      - sha256Base64
+      - putUrl
+      properties:
+        partNumber:
+          type: integer
+          minimum: 1
+          maximum: 50
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 20000000
+        sha256Base64:
+          type: string
+          pattern: ^[A-Za-z0-9+/]{43}=$
+        putUrl:
+          type: string
+          format: uri
+    PartResult:
+      type: object
+      additionalProperties: false
+      required:
+      - partNumber
+      - sizeBytes
+      - sha256Base64
+      properties:
+        partNumber:
+          type: integer
+          minimum: 1
+          maximum: 50
+        sizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 20000000
+        sha256Base64:
+          type: string
+          pattern: ^[A-Za-z0-9+/]{43}=$
+  securitySchemes:
+    authorJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    UploadTicket:
+      type: apiKey
+      in: query
+      name: ticket
+      description: 'Токен HMAC-SHA-256 связан с uploadId, partNo, размером, SHA-256, сроком действия и методом PUT. Ключ проверки
+        есть во всех регионах, которые могут принимать загрузки. Срок действия не превышает срока сессии.
+
+        '
+  headers:
+    AllowedOrigin:
+      description: Адрес веб-клиента, которому разрешено читать ответ.
+      schema:
+        type: string
+        example: https://video.example

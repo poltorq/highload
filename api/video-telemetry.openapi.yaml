@@ -1,0 +1,368 @@
+---
+openapi: 3.0.3
+info:
+  title: video-telemetry
+  version: 1.0.0
+  description: Клиент отправляет отчёт на отдельный адрес. Передаёт JSON как text/plain, чтобы браузер не делал предварительный запрос CORS. Просмотр и загрузка продолжаются при недоступности телеметрии.
+servers:
+- url: https://telemetry.video.example
+paths:
+  "/v1/reports":
+    post:
+      operationId: report
+      x-scenarios:
+      - UC-01
+      - UC-02
+      - UC-03
+      - UC-04
+      - UC-05
+      description: Отчёт об одном действии пользователя. Время загрузки сегмента попадает ровно в одну корзину с учётом всех попыток. Для рейтинга сервис учитывает успешный первый кадр с действующим reportProof. Повтор eventId с теми же данными даёт 204. Для firstFrame идентификатор eventId вычисляется из playId через UUIDv5 с фиксированным пространством имён.
+      parameters:
+      - name: Origin
+        in: header
+        schema:
+          type: string
+        description: Адрес веб-клиента. Браузер передаёт этот заголовок сам.
+      responses:
+        '204':
+          description: Отчёт принят. Повтор уже принятого отчёта тоже возвращает 204.
+          headers:
+            Access-Control-Allow-Origin:
+              "$ref": "#/components/headers/AllowedOrigin"
+        '400':
+          description: INVALID_REPORT или STALE_REPORT. Допустимый возраст до часа.
+          headers:
+            Access-Control-Allow-Origin:
+              "$ref": "#/components/headers/AllowedOrigin"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '409':
+          description: EVENT_CONFLICT.
+          headers:
+            Access-Control-Allow-Origin:
+              "$ref": "#/components/headers/AllowedOrigin"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '429':
+          description: RATE_LIMITED. Запрос можно повторить через Retry-After, если осталось время.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              "$ref": "#/components/headers/AllowedOrigin"
+            Access-Control-Expose-Headers:
+              schema:
+                type: string
+                enum:
+                - Retry-After
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+        '503':
+          description: DEPENDENCY_UNAVAILABLE. Запрос можно повторить, если осталось время.
+          headers:
+            Access-Control-Allow-Origin:
+              "$ref": "#/components/headers/AllowedOrigin"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              type: string
+              description: UTF-8 строка с JSON-объектом. Поля и варианты объекта заданы в ReportPayload.
+              minLength: 2
+              x-json-payload-schema: '#/components/schemas/ReportPayload'
+components:
+  headers:
+    AllowedOrigin:
+      description: Адрес веб-клиента, которому разрешено читать ответ.
+      schema:
+        type: string
+        example: https://video.example
+  schemas:
+    ReportPayload:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - eventId
+        - observedAt
+        - durationMs
+        - kind
+        - playId
+        - videoId
+        - result
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          observedAt:
+            type: string
+            format: date-time
+          durationMs:
+            type: integer
+            minimum: 0
+            maximum: 7200000
+          kind:
+            type: string
+            enum:
+            - firstFrame
+          playId:
+            type: string
+            format: uuid
+          videoId:
+            type: string
+            format: uuid
+          result:
+            type: string
+            enum:
+            - ok
+            - error
+            - cancel
+            - unknown
+          reportProof:
+            type: string
+            maxLength: 512
+      - type: object
+        additionalProperties: false
+        required:
+        - eventId
+        - observedAt
+        - durationMs
+        - kind
+        - playId
+        - result
+        - segments
+        - maxStallMs
+        - switches
+        - positionLossMs
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          observedAt:
+            type: string
+            format: date-time
+          durationMs:
+            type: integer
+            minimum: 0
+            maximum: 7200000
+          kind:
+            type: string
+            enum:
+            - view
+          playId:
+            type: string
+            format: uuid
+          result:
+            type: string
+            enum:
+            - ok
+            - fatalSegment
+            - cancel
+            - unknown
+          segments:
+            type: object
+            additionalProperties: false
+            required:
+            - le1500
+            - le3000
+            - le5000
+            - gt5000
+            - failed
+            properties:
+              le1500:
+                type: integer
+                minimum: 0
+                maximum: 2000
+              le3000:
+                type: integer
+                minimum: 0
+                maximum: 2000
+              le5000:
+                type: integer
+                minimum: 0
+                maximum: 2000
+              gt5000:
+                type: integer
+                minimum: 0
+                maximum: 2000
+              failed:
+                type: integer
+                minimum: 0
+                maximum: 2000
+          maxStallMs:
+            type: integer
+            minimum: 0
+            maximum: 7200000
+          switches:
+            type: integer
+            minimum: 0
+            maximum: 2000
+          positionLossMs:
+            type: integer
+            minimum: 0
+            maximum: 7200000
+      - type: object
+        additionalProperties: false
+        required:
+        - eventId
+        - observedAt
+        - durationMs
+        - kind
+        - result
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          observedAt:
+            type: string
+            format: date-time
+          durationMs:
+            type: integer
+            minimum: 0
+            maximum: 7200000
+          kind:
+            type: string
+            enum:
+            - search
+          result:
+            type: string
+            enum:
+            - ok
+            - error
+            - cancel
+            - invalid
+      - type: object
+        additionalProperties: false
+        required:
+        - eventId
+        - observedAt
+        - durationMs
+        - kind
+        - result
+        - servedMode
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          observedAt:
+            type: string
+            format: date-time
+          durationMs:
+            type: integer
+            minimum: 0
+            maximum: 7200000
+          kind:
+            type: string
+            enum:
+            - home
+          result:
+            type: string
+            enum:
+            - ok
+            - error
+            - cancel
+            - invalid
+          servedMode:
+            type: string
+            enum:
+            - new
+            - popular
+            - none
+      - type: object
+        additionalProperties: false
+        required:
+        - eventId
+        - observedAt
+        - durationMs
+        - kind
+        - result
+        - fileBytes
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          observedAt:
+            type: string
+            format: date-time
+          durationMs:
+            type: integer
+            minimum: 0
+            maximum: 7200000
+          kind:
+            type: string
+            enum:
+            - accept
+          result:
+            type: string
+            enum:
+            - ok
+            - error
+            - cancel
+            - invalid
+          fileBytes:
+            type: integer
+            minimum: 1
+            maximum: 1000000000
+      - type: object
+        additionalProperties: false
+        required:
+        - eventId
+        - observedAt
+        - durationMs
+        - kind
+        - result
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          observedAt:
+            type: string
+            format: date-time
+          durationMs:
+            type: integer
+            minimum: 0
+            maximum: 7200000
+          kind:
+            type: string
+            enum:
+            - publish
+          result:
+            type: string
+            enum:
+            - ok
+            - error
+            - cancel
+            - invalid
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - requestId
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Z_]{2,40}$"
+        message:
+          type: string
+          maxLength: 300
+        requestId:
+          type: string
+          format: uuid
+  securitySchemes: {}

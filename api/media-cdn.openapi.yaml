@@ -1,0 +1,436 @@
+---
+openapi: 3.0.3
+info:
+  title: media-cdn
+  version: 1.0.0
+  description: CDN отдаёт манифесты и сегменты HLS. До обращения к кэшу проверяет подпись, разрешённый путь и срок действия токена. Ключ кэша не зависит от токена. Клиент передаёт token в каждом GET, в том числе по ссылкам из манифеста.
+servers:
+- url: https://media.video.example
+paths:
+  "/media/{videoId}/{buildId}/master.m3u8":
+    get:
+      operationId: getMaster
+      x-scenarios:
+      - UC-01
+      description: Общий манифест HLS со списком качеств и ссылками на их манифесты.
+      parameters:
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: videoId
+      - name: buildId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: buildId
+      - name: token
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 32
+          maxLength: 1024
+        description: Токен на чтение файлов одной сборки.
+      responses:
+        '200':
+          description: Манифест M3U8 в UTF‑8.
+          content:
+            application/vnd.apple.mpegurl:
+              schema:
+                type: string
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '400':
+          description: INVALID_PATH.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '403':
+          description: TOKEN_REQUIRED, TOKEN_EXPIRED или TOKEN_SCOPE.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '404':
+          description: OBJECT_NOT_FOUND (не кэшируется).
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '429':
+          description: RATE_LIMITED.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '502':
+          description: ORIGIN_UNAVAILABLE.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '503':
+          description: EDGE_UNAVAILABLE.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '504':
+          description: ORIGIN_TIMEOUT.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+  "/media/{videoId}/{buildId}/{quality}/index.m3u8":
+    get:
+      operationId: getVariant
+      x-scenarios:
+      - UC-01
+      - UC-02
+      description: Манифест качества содержит длительности и ссылки на сегменты. Нумерация начинается с 0. Последняя строка — EXT-X-ENDLIST.
+      parameters:
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: videoId
+      - name: buildId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: buildId
+      - name: token
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 32
+          maxLength: 1024
+        description: Токен на чтение файлов одной сборки.
+      - name: quality
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - source
+          - 360p
+          - 480p
+          - 720p
+          - 1080p
+        description: quality
+      responses:
+        '200':
+          description: Манифест M3U8 в UTF‑8.
+          content:
+            application/vnd.apple.mpegurl:
+              schema:
+                type: string
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '400':
+          description: INVALID_PATH.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '403':
+          description: TOKEN_REQUIRED, TOKEN_EXPIRED или TOKEN_SCOPE.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '404':
+          description: OBJECT_NOT_FOUND (не кэшируется).
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '429':
+          description: RATE_LIMITED.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '502':
+          description: ORIGIN_UNAVAILABLE.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '503':
+          description: EDGE_UNAVAILABLE.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '504':
+          description: ORIGIN_TIMEOUT.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+  "/media/{videoId}/{buildId}/{quality}/{seq}.ts":
+    get:
+      operationId: getSegment
+      x-scenarios:
+      - UC-01
+      - UC-02
+      description: Полный сегмент MPEG-TS с H.264 и AAC, если есть звук. Запрос не использует Range. Один и тот же номер сегмента соответствует одному времени во всех качествах.
+      parameters:
+      - name: videoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: videoId
+      - name: buildId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: buildId
+      - name: token
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 32
+          maxLength: 1024
+        description: Токен на чтение файлов одной сборки.
+      - name: quality
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - source
+          - 360p
+          - 480p
+          - 720p
+          - 1080p
+        description: quality
+      - name: seq
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 199
+        description: seq
+      responses:
+        '200':
+          description: Полный сегмент MPEG-TS.
+          content:
+            video/mp2t:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '400':
+          description: INVALID_PATH.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '403':
+          description: TOKEN_REQUIRED, TOKEN_EXPIRED или TOKEN_SCOPE.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '404':
+          description: OBJECT_NOT_FOUND (не кэшируется).
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '429':
+          description: RATE_LIMITED.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+                maximum: 3600
+              description: Сколько секунд подождать перед повтором.
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '502':
+          description: ORIGIN_UNAVAILABLE.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '503':
+          description: EDGE_UNAVAILABLE.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+        '504':
+          description: ORIGIN_TIMEOUT.
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+          headers:
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+              description: Адрес веб-плеера, которому разрешено читать ответ.
+components:
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - message
+      - requestId
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Z_]{2,40}$"
+        message:
+          type: string
+          maxLength: 300
+        requestId:
+          type: string
+          format: uuid
+  securitySchemes: {}
