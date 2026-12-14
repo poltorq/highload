@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  {{- if not .Values.hpa.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 3
+  # До 900 с на остановку воркера, 600 с на запуск прокси и 300 с на запуск приложения.
+  progressDeadlineSeconds: 1800
+  strategy:
+    rollingUpdate:
+      maxSurge: {{ .Values.updateStrategy.maxSurge }}
+      maxUnavailable: {{ .Values.updateStrategy.maxUnavailable }}
+  selector:
+    matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        sidecar.istio.io/inject: "true"
+      annotations:
+        sidecar.istio.io/nativeSidecar: "true"
+        traffic.sidecar.istio.io/excludeOutboundIPRanges: "169.254.170.23/32"
+        sidecar.istio.io/proxyCPU: 100m
+        sidecar.istio.io/proxyMemory: 128Mi
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- if .Values.spread }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          nodeTaintsPolicy: Honor
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels: {app.kubernetes.io/instance: {{ .Release.Name }}}
+      {{- end }}
+      containers:
+        - name: app
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          args: {{ toJson .Values.args }}
+          {{- if or .Values.service.enabled .Values.probes.enabled }}
+          ports:
+            - {name: http, containerPort: {{ .Values.port }}}
+          {{- end }}
+          env:
+            - {name: REGION, value: {{ .Values.region | quote }}}
+            - {name: PAIR_EPOCH, valueFrom: {configMapKeyRef: {name: video-pair, key: pairEpoch}}}
+            - {name: ACTIVE_REGION, valueFrom: {configMapKeyRef: {name: video-pair, key: activeRegion}}}
+            - {name: MIRROR_REGION, valueFrom: {configMapKeyRef: {name: video-pair, key: mirrorRegion}}}
+          {{- range $key := .Values.connections }}
+          {{- $env := $key | upper | replace "-" "_" }}
+          {{- if hasSuffix "-url" $key }}
+            - {name: {{ $env }}, valueFrom: {secretKeyRef: {name: video-connections, key: {{ $key }}}}}
+          {{- else }}
+            - {name: {{ $env }}, valueFrom: {configMapKeyRef: {name: video-resources, key: {{ $key }}}}}
+          {{- end }}
+          {{- if and $.Values.mirrorEnabled (eq $key "database-url") }}
+            - {name: MIRROR_DATABASE_URL, valueFrom: {secretKeyRef: {name: video-connections, key: mirror-database-url}}}
+          {{- else if and $.Values.mirrorEnabled (has $key (list "media-bucket" "staging-bucket")) }}
+            - {name: MIRROR_{{ $env }}, valueFrom: {configMapKeyRef: {name: video-resources, key: mirror-{{ $key }}}}}
+          {{- end }}
+          {{- end }}
+          resources:
+            requests:
+              cpu: {{ .Values.resources.requests.cpu | quote }}
+              memory: {{ .Values.resources.requests.memory | quote }}
+            limits:
+              cpu: {{ .Values.resources.limits.cpu | quote }}
+              memory: {{ .Values.resources.limits.memory | quote }}
+          {{- if .Values.probes.enabled }}
+          startupProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: {path: /live, port: http}
+            periodSeconds: 10
+            failureThreshold: 3
+          {{- end }}
+          {{- if .Values.lifecycle.preStopSeconds }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.lifecycle.preStopSeconds }}
+          {{- end }}

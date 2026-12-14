@@ -1,0 +1,87 @@
+@startuml
+!pragma layout smetana
+!include <C4/C4_Deployment>
+LAYOUT_LEFT_RIGHT()
+title Видеосервис · prod · максимум реплик на регион, по три зоны
+Person(client, "Пользователь", "Зритель и автор")
+Deployment_Node(edge, "Доставка видео", "AWS CloudFront") {
+  Container(cdn, "media-cdn", "CloudFront + OAC + signed URLs", "Основной источник A, резерв B")
+}
+Deployment_Node(regionA, "A · eu-central-1", "AWS · активный") {
+  Container(nlbA, "NLB A", "EKS Service Controller", "Вход API, загрузки и телеметрии")
+  Deployment_Node(eksA, "EKS video-prod-a", "Kubernetes 1.36") {
+    Deployment_Node(azA, "AZ ×3", "150 узлов m7i.24xlarge на зону") {
+      Container(gwA, "Istio gateway ×4 всего", "Helm", "по трём AZ")
+      Container(apiA, "video-api ×18 / upload ×54 всего", "Helm", "отдельные пулы")
+      Container(telA, "video-telemetry ×54 всего", "Helm", "отдельный вход")
+      Container(encA, "video-worker encode ×543 всего", "Helm", "181 на AZ")
+      Container(copyA, "video-worker backup ×120 всего", "Helm", "40 на AZ")
+      Container(jobA, "video-worker jobs ×6 всего", "Helm", "индексация, рейтинг, снимки, восстановление")
+      Container(platformA, "istiod ×2 + Prometheus", "Helm", "Метрики на EBS, 100 GiB")
+    }
+  }
+  Deployment_Node(dataA, "Управляемые хранилища A", "AWS") {
+    ContainerDb(pgA, "catalog-db + jobs", "RDS PostgreSQL Multi-AZ", "500 GiB")
+    ContainerDb(searchA, "discovery", "OpenSearch", "3 × 500 GiB")
+    ContainerDb(redisA, "insights", "ElastiCache Redis", "3 узла")
+    ContainerDb(mediaA, "media-store", "Закрытый S3", "src / media")
+    ContainerDb(stagingA, "staging", "Закрытый S3", "Срок хранения 2 суток")
+  }
+}
+Deployment_Node(regionB, "B · eu-west-1", "AWS · вторая копия") {
+  Container(nlbB, "NLB B", "EKS Service Controller")
+  Deployment_Node(eksB, "EKS video-prod-b", "Kubernetes 1.36") {
+    Deployment_Node(azB, "AZ ×3", "150 узлов m7i.24xlarge на зону") {
+      Container(appB, "API ×18 / upload ×54 / telemetry ×54", "Helm", "готовы к переключению")
+      Container(workB, "encode ×543 / backup ×120 / jobs ×6", "Helm", "задачи текущей пары")
+      Container(platformB, "Istio gateway ×4 + istiod ×2 + Prometheus", "Helm")
+    }
+  }
+  ContainerDb(dataB, "catalog-db + jobs / discovery / insights / media-store + staging", "AWS RDS / OpenSearch / Redis / S3")
+}
+Deployment_Node(regionC, "C · eu-north-1", "AWS · резервный") {
+  Container(nlbC, "NLB C", "EKS Service Controller")
+  Deployment_Node(eksC, "EKS video-prod-c", "Kubernetes 1.36") {
+    Deployment_Node(azC, "AZ ×3", "150 узлов m7i.24xlarge на зону") {
+      Container(appC, "API ×18 / upload ×54 / telemetry ×54", "Helm", "без внешнего трафика")
+      Container(workC, "encode ×543 / backup ×120 / jobs ×6", "Helm", "ожидают пару B–C")
+      Container(platformC, "Istio gateway ×4 + istiod ×2 + Prometheus", "Helm")
+    }
+  }
+  ContainerDb(dataC, "catalog-db + jobs / discovery / insights / media-store + staging", "AWS RDS / OpenSearch / Redis / S3")
+}
+Deployment_Node(archive, "Архивный аккаунт", "AWS") {
+  ContainerDb(vault, "vault", "S3 Object Lock Compliance", "Снимки от 30 суток, исходники под Legal Hold")
+}
+Rel(client, nlbA, "HTTPS")
+Rel(client, nlbB, "При отказе A")
+Rel(client, cdn, "HLS HTTPS")
+Rel(cdn, mediaA, "Чтение через OAC")
+Rel(cdn, dataB, "Резерв через OAC")
+Rel(nlbA, gwA, "TLS")
+Rel(gwA, apiA, "HTTP")
+Rel(gwA, telA, "HTTP")
+Rel(apiA, pgA, "SQL, запись в A")
+Rel(apiA, dataB, "Подтверждение в B")
+Rel(apiA, stagingA, "Части файла")
+Rel(apiA, mediaA, "Запись исходника")
+Rel(jobA, pgA, "Задания и снимок")
+Rel(apiA, searchA, "Поиск")
+Rel(apiA, redisA, "Рейтинг")
+Rel(encA, pgA, "Задания SQL")
+Rel(encA, mediaA, "Исходник и сегменты")
+Rel(encA, dataB, "Сегменты и плейлисты")
+Rel(copyA, vault, "Копия исходника")
+Rel(jobA, searchA, "Индексация")
+Rel(jobA, redisA, "Обновление рейтинга")
+Rel(telA, redisA, "События")
+Rel(copyA, mediaA, "Чтение исходника")
+Rel(jobA, vault, "Снимок каталога")
+Rel(nlbB, platformB, "TLS")
+Rel(platformB, appB, "HTTP")
+Rel(appB, dataB, "Данные B")
+Rel(nlbC, platformC, "TLS")
+Rel(platformC, appC, "HTTP")
+Rel(appC, dataC, "Данные C")
+Rel(workB, dataC, "Восстановление B → C")
+@enduml

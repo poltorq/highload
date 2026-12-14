@@ -1,0 +1,6 @@
+dependencies:
+- name: video-service
+  repository: file://../service
+  version: 0.1.0
+digest: sha256:67fe9a82de27ad9dc78015cb21fcacb99ef97f284e64b8249a1a437db3922783
+generated: "2026-12-14T19:26:16.594322+03:00"
