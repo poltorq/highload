@@ -1,0 +1,31 @@
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: search-telemetry
+  namespace: istio-ingress
+spec:
+  selector:
+    matchLabels:
+      istio: ingressgateway
+  metrics:
+    - providers:
+        - name: prometheus
+      overrides:
+        - match:
+            metric: REQUEST_COUNT
+          tagOverrides:
+            scenario:
+              operation: UPSERT
+              value: >-
+                request.method == 'GET' && request.url_path == '/api/v1/search' &&
+                request.host.matches('(?i)^(dev[.])?video[.]example(:443)?$')
+                ? 'uc03_search' : 'other'
+        - match:
+            metric: REQUEST_DURATION
+          tagOverrides:
+            scenario:
+              operation: UPSERT
+              value: >-
+                request.method == 'GET' && request.url_path == '/api/v1/search' &&
+                request.host.matches('(?i)^(dev[.])?video[.]example(:443)?$')
+                ? 'uc03_search' : 'other'

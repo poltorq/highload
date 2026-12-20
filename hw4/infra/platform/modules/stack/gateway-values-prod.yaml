@@ -1,0 +1,29 @@
+replicaCount: 4
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  maxUnavailable: 1
+# На completeUpload отведено до 320 с.
+podAnnotations:
+  proxy.istio.io/config: '{"terminationDrainDuration":"340s"}'
+terminationGracePeriodSeconds: 360
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    nodeTaintsPolicy: Honor
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels: {istio: ingressgateway}
+service:
+  type: LoadBalancer
+  ports:
+    - name: https
+      port: 443
+      targetPort: 443
+      protocol: TCP
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+resources:
+  requests: {cpu: 250m, memory: 256Mi}
+  limits: {cpu: "1", memory: 1Gi}

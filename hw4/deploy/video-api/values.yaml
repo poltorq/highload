@@ -1,0 +1,69 @@
+service:
+  connections: [database-url, opensearch-url, redis-url, media-bucket, staging-bucket]
+  replicaCount: 1
+  image:
+    repository: registry.example.com/video/video-api
+    tag: 1.0.0
+  args:
+  - serve
+  port: 8080
+  region: a
+  spread: false
+  terminationGracePeriodSeconds: 360
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: '1'
+      memory: 2Gi
+  service:
+    enabled: true
+  hpa:
+    enabled: false
+    minReplicas: 6
+    maxReplicas: 12
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: false
+    maxUnavailable: 1
+  gateway:
+    enabled: false
+    host: video.example
+    tlsSecretName: video-tls
+    routes:
+    - name: playback
+      method: GET
+      pathRegex: '^/api/v1/videos/[^/]+/playback$'
+      timeout: 440ms
+    - name: search
+      method: GET
+      path: /api/v1/search
+      timeout: 830ms
+    - name: home
+      method: GET
+      path: /api/v1/home
+      timeout: 690ms
+    - name: create-upload
+      method: POST
+      path: /api/v1/uploads
+      timeout: 2s
+    - name: upload-status
+      method: GET
+      pathRegex: '^/api/v1/uploads/[^/]+$'
+      timeout: 2s
+    - name: complete-upload
+      method: POST
+      pathRegex: '^/api/v1/uploads/[^/]+/complete$'
+      timeout: 320s
+    - name: publish
+      method: POST
+      pathRegex: '^/api/v1/uploads/[^/]+/publish$'
+      timeout: 1650ms
+  updateStrategy:
+    maxSurge: 1
+    maxUnavailable: 0
+  probes:
+    enabled: true
+  lifecycle:
+    preStopSeconds: 15

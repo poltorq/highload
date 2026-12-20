@@ -1,0 +1,81 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: video-workloads
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - cluster: dev
+                  environment: dev
+                  server: https://dev.k8s.example.com
+                - cluster: prod-a
+                  environment: prod
+                  server: https://prod-a.k8s.example.com
+                - cluster: prod-b
+                  environment: prod
+                  server: https://prod-b.k8s.example.com
+                - cluster: prod-c
+                  environment: prod
+                  server: https://prod-c.k8s.example.com
+          - list:
+              elements:
+                - component: video-api
+                - component: video-upload
+                - component: video-telemetry
+                - component: video-worker-encode
+                - component: video-worker-backup
+                - component: video-worker-jobs
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  template:
+    metadata:
+      name: '{{ .cluster }}-{{ .component }}'
+      namespace: argocd
+    spec:
+      project: video-workloads
+      destination:
+        server: '{{ .server }}'
+        namespace: video
+      source:
+        repoURL: https://github.com/poltorq/highload.git
+        targetRevision: refs/heads/hws/HW-4
+        path: 'hw4/deploy/{{ .component }}'
+        helm:
+          releaseName: '{{ .component }}'
+          valueFiles:
+            - 'values-{{ .environment }}.yaml'
+      syncPolicy:
+        syncOptions:
+          - FailOnSharedResource=true
+          - RespectIgnoreDifferences=true
+  templatePatch: |
+    spec:
+      syncPolicy:
+        automated:
+          enabled: {{ eq .environment "dev" }}
+          {{- if eq .environment "dev" }}
+          prune: true
+          selfHeal: true
+          {{- end }}
+      {{- if eq .environment "prod" }}
+      source:
+        helm:
+          valueFiles:
+            - values-prod.yaml
+            - values-{{ .cluster }}.yaml
+      {{- if has .component (list "video-api" "video-upload" "video-telemetry") }}
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          name: {{ .component }}
+          namespace: video
+          jsonPointers:
+            - /spec/replicas
+      {{- end }}
+      {{- end }}

@@ -1,0 +1,39 @@
+{{- if .Values.gateway.enabled }}
+{{- $serviceHost := printf "%s.%s.svc.cluster.local" .Release.Name .Release.Namespace }}
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  selector: {istio: ingressgateway}
+  servers:
+    - port: {number: 443, name: https, protocol: HTTPS}
+      hosts: [{{ printf "%s/%s" .Release.Namespace .Values.gateway.host | quote }}]
+      tls: {mode: SIMPLE, credentialName: {{ .Values.gateway.tlsSecretName }}}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  hosts: [{{ .Values.gateway.host | quote }}, {{ $serviceHost | quote }}]
+  gateways: [{{ .Release.Name | quote }}, mesh]
+  http:
+    {{- range .Values.gateway.routes }}
+    - name: {{ .name }}
+      match:
+        - method: {exact: {{ .method }}}
+          uri:
+            {{- if .pathRegex }}
+            regex: {{ .pathRegex | quote }}
+            {{- else }}
+            exact: {{ .path | quote }}
+            {{- end }}
+      timeout: {{ .timeout }}
+      retries: {attempts: 0}
+      route:
+        - destination:
+            host: {{ $serviceHost }}
+            port: {number: 80}
+    {{- end }}
+{{- end }}

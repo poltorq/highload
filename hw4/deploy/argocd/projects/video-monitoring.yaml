@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: video-monitoring
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/poltorq/highload.git
+  destinations:
+    - server: https://dev.k8s.example.com
+      namespace: monitoring
+    - server: https://prod-a.k8s.example.com
+      namespace: monitoring
+    - server: https://prod-b.k8s.example.com
+      namespace: monitoring
+    - server: https://prod-c.k8s.example.com
+      namespace: monitoring
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: "monitoring.coreos.com"
+      kind: PodMonitor
+    - group: "monitoring.coreos.com"
+      kind: PrometheusRule

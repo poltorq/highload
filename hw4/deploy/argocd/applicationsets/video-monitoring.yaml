@@ -1,0 +1,60 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: video-monitoring
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - cluster: dev
+                  environment: dev
+                  server: https://dev.k8s.example.com
+                - cluster: prod-a
+                  environment: prod
+                  server: https://prod-a.k8s.example.com
+                - cluster: prod-b
+                  environment: prod
+                  server: https://prod-b.k8s.example.com
+                - cluster: prod-c
+                  environment: prod
+                  server: https://prod-c.k8s.example.com
+          - list:
+              elements:
+                - component: video-scrape
+                  directory: scrape
+                - component: video-rules
+                  directory: rules
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  template:
+    metadata:
+      name: '{{ .cluster }}-{{ .component }}'
+      namespace: argocd
+    spec:
+      project: video-monitoring
+      destination:
+        server: '{{ .server }}'
+        namespace: monitoring
+      source:
+        repoURL: https://github.com/poltorq/highload.git
+        targetRevision: refs/heads/hws/HW-4
+        path: 'hw4/monitoring/{{ .directory }}'
+        directory:
+          include: "*.yaml"
+      syncPolicy:
+        syncOptions:
+          - FailOnSharedResource=true
+  templatePatch: |
+    spec:
+      syncPolicy:
+        automated:
+          enabled: {{ eq .environment "dev" }}
+          {{- if eq .environment "dev" }}
+          prune: true
+          selfHeal: true
+          {{- end }}
