@@ -49,14 +49,12 @@ tests:
         exp_alerts: []
   - name: На пороге задержки её алерт не срабатывает
     interval: 1m
-    # 180 000 таймаутов из 1 250 000 допустимых запросов: ровно 14,4%.
+    # 180 000 медленных ответов из 1 250 000 успешных: ровно 14,4%.
     input_series:
       - series: *success
-        values: 0+1070000x75
-      - series: *error
-        values: 0+180000x75
+        values: 0+1250000x75
       - series: *all_success
-        values: 0+1070000x75
+        values: 0+1250000x75
       - series: *fast
         values: 0+1070000x75
     alert_rule_test:
@@ -67,11 +65,9 @@ tests:
     interval: 1m
     input_series:
       - series: *success
-        values: 0+1069999x75
-      - series: *error
-        values: 0+180001x75
+        values: 0+1250000x75
       - series: *all_success
-        values: 0+1069999x75
+        values: 0+1250000x75
       - series: *fast
         values: 0+1069999x75
     alert_rule_test:
@@ -81,4 +77,4 @@ tests:
           - exp_labels: *page
             exp_annotations:
               summary: Медленные ответы поиска (UC-03)
-              description: Больше 14,4% допустимых запросов не завершились HTTP 200 за секунду в обоих окнах (1 час и 5 минут).
+              description: Больше 14,4% успешных запросов длились дольше секунды в обоих окнах (1 час и 5 минут).

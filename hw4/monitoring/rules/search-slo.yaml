@@ -42,14 +42,14 @@ spec:
             (1 -
               (sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000"}[1h])) or vector(0))
               /
-              sum(rate(istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code!="400"}[1h]))
+              sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}[1h]))
             ) / 0.01
         - record: video:search_latency_burn:ratio5m
           expr: |
             (1 -
               (sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000"}[5m])) or vector(0))
               /
-              sum(rate(istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code!="400"}[5m]))
+              sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}[5m]))
             ) / 0.01
         - alert: VideoSearchAvailabilityFastBurn
           # На границе 14,4 округление не должно вызывать алерт.
@@ -73,4 +73,4 @@ spec:
             scenario: uc03_search
           annotations:
             summary: Медленные ответы поиска (UC-03)
-            description: Больше 14,4% допустимых запросов не завершились HTTP 200 за секунду в обоих окнах (1 час и 5 минут).
+            description: Больше 14,4% успешных запросов длились дольше секунды в обоих окнах (1 час и 5 минут).
