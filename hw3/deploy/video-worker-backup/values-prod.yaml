@@ -1,0 +1,44 @@
+service:
+  replicaCount: 240
+  repairMaxInFlight: 512
+  repairMaxVideosInFlight: 16
+  repairMaxObjectsPerVideo: 32
+  fastZoneEviction: true
+  image:
+    repository: registry.example.com/video/video-worker
+    tag: 1.0.0
+  args:
+  - backup
+  port: 8080
+  region: a
+  spread: true
+  mirrorEnabled: true
+  terminationGracePeriodSeconds: 900
+  resources:
+    requests:
+      cpu: '2'
+      memory: 2Gi
+    limits:
+      cpu: '3'
+      memory: 4Gi
+  service:
+    enabled: false
+  hpa:
+    enabled: false
+    minReplicas: 0
+    maxReplicas: 0
+    targetCPUUtilizationPercentage: 0
+  pdb:
+    enabled: true
+    maxUnavailable: 6
+  gateway:
+    enabled: false
+    host: ''
+    tlsSecretName: video-tls
+  updateStrategy:
+    maxSurge: 25%
+    maxUnavailable: 0
+  probes:
+    enabled: true
+  lifecycle:
+    preStopSeconds: 0

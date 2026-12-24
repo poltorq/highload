@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:video:VideoRepair",
+  "title": "VideoRepair",
+  "$comment": "UC-05. Событие создаёт scheduleRepair для выбранного accepted intent и необязательной готовой сборки. Разрешены подготовленные, ещё не подтверждённые accepted/ready: это закрывает сбой между prepare и mirror. Доставка jobs не менее одного раза. Ключ — (job_kind,video_id), eventId из jobs.event_id, epoch и target_region из jobs.payload. Воркер сверяет intent/build с каталогом, копирует исходник и при наличии сборку, проверяет хэши и версии, зеркалирует этапы и replica_receipts в новый регион. finishJob в активном регионе атомарно сохраняет ту же квитанцию и закрывает задачу только с действующей арендой и текущим epoch. Payload события и stages не меняется. Source-only квитанция может быть дополнена тем же ready build. При смене поколения прежний токен аренды перестаёт действовать.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "videoId",
+    "epoch",
+    "target_region",
+    "accepted_intent_id"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "videoId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "epoch": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "target_region": {
+      "type": "string",
+      "minLength": 1
+    },
+    "accepted_intent_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "ready_intent_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "build_id": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "dependentRequired": {
+    "ready_intent_id": [
+      "build_id"
+    ],
+    "build_id": [
+      "ready_intent_id"
+    ]
+  }
+}

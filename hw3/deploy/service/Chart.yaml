@@ -1,0 +1,6 @@
+apiVersion: v2
+name: video-service
+description: Reusable chart for the video API and workers
+type: application
+version: 0.1.0
+appVersion: 1.0.0

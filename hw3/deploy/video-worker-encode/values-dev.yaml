@@ -1,0 +1,39 @@
+service:
+  replicaCount: 1
+  image:
+    repository: registry.example.com/video/video-worker
+    tag: 1.0.0
+  args:
+  - encode
+  port: 8080
+  region: a
+  spread: false
+  terminationGracePeriodSeconds: 900
+  resources:
+    requests:
+      cpu: '32'
+      memory: 64Gi
+    limits:
+      cpu: '40'
+      memory: 80Gi
+  service:
+    enabled: false
+  hpa:
+    enabled: false
+    minReplicas: 0
+    maxReplicas: 0
+    targetCPUUtilizationPercentage: 0
+  pdb:
+    enabled: false
+    maxUnavailable: 20
+  gateway:
+    enabled: false
+    host: ''
+    tlsSecretName: video-tls
+  updateStrategy:
+    maxSurge: 0
+    maxUnavailable: 1
+  probes:
+    enabled: true
+  lifecycle:
+    preStopSeconds: 0

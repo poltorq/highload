@@ -1,0 +1,10 @@
+apiVersion: v2
+name: video-worker-jobs
+type: application
+version: 0.1.0
+appVersion: 1.0.0
+dependencies:
+  - name: video-service
+    version: 0.1.0
+    repository: file://../service
+    alias: service
