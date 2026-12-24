@@ -1,0 +1,76 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: search-slo
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: video.search.sli
+      interval: 5m
+      rules:
+        - record: video:search_availability:ratio30d
+          expr: |
+            (sum(increase(istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200"}[30d])) or vector(0))
+            /
+            sum(increase(istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code!="400"}[30d]))
+        - record: video:search_latency:ratio30d
+          expr: |
+            (sum(increase(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000.0"}[30d])) or vector(0))
+            /
+            sum(increase(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}[30d]))
+    - name: video.search.burn
+      interval: 1m
+      rules:
+        - record: video:search_availability_burn:ratio1h
+          expr: |
+            (1 -
+              (sum(rate(istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200"}[1h])) or vector(0))
+              /
+              sum(rate(istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code!="400"}[1h]))
+            ) / 0.001
+        - record: video:search_availability_burn:ratio5m
+          expr: |
+            (1 -
+              (sum(rate(istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200"}[5m])) or vector(0))
+              /
+              sum(rate(istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code!="400"}[5m]))
+            ) / 0.001
+        - record: video:search_latency_burn:ratio1h
+          expr: |
+            (1 -
+              (sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000.0"}[1h])) or vector(0))
+              /
+              sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}[1h]))
+            ) / 0.01
+        - record: video:search_latency_burn:ratio5m
+          expr: |
+            (1 -
+              (sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000.0"}[5m])) or vector(0))
+              /
+              sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}[5m]))
+            ) / 0.01
+        - alert: VideoSearchAvailabilityFastBurn
+          # На границе 14,4 округление не должно вызывать алерт.
+          expr: |
+            video:search_availability_burn:ratio1h > (14.4 + 1e-9)
+            and
+            video:search_availability_burn:ratio5m > (14.4 + 1e-9)
+          labels:
+            severity: page
+            scenario: uc03_search
+          annotations:
+            summary: Сбои поиска (UC-03)
+            description: Доля ошибок выше 1,44% и за последний час, и за последние 5 минут.
+        - alert: VideoSearchLatencyFastBurn
+          expr: |
+            video:search_latency_burn:ratio1h > (14.4 + 1e-9)
+            and
+            video:search_latency_burn:ratio5m > (14.4 + 1e-9)
+          labels:
+            severity: page
+            scenario: uc03_search
+          annotations:
+            summary: Медленные ответы поиска (UC-03)
+            description: Больше 14,4% успешных запросов длились дольше секунды в обоих окнах (1 час и 5 минут).

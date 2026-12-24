@@ -1,0 +1,26 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: video-ingress
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [istio-ingress]
+  selector:
+    matchLabels:
+      istio: ingressgateway
+  sampleLimit: 4000
+  podMetricsEndpoints:
+    - port: http-envoy-prom
+      path: /stats/prometheus
+      interval: 60s
+      scrapeTimeout: 10s
+      relabelings:
+        - targetLabel: scrape_source
+          replacement: ingress_gateway
+      metricRelabelings:
+        - action: keep
+          sourceLabels: [__name__]
+          regex: 'istio_requests_total|istio_request_duration_milliseconds_(bucket|count|sum)'

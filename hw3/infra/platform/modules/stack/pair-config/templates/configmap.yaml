@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: video-pair
+data:
+  region: {{ .Values.region | quote }}
+  pairEpoch: {{ .Values.pairEpoch | quote }}
+  activeRegion: {{ .Values.activeRegion | quote }}
+  mirrorRegion: {{ .Values.mirrorRegion | quote }}

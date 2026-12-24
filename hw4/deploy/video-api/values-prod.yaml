@@ -1,0 +1,43 @@
+service:
+  replicaCount: 120
+  image:
+    repository: registry.example.com/video/video-api
+    tag: 1.0.0
+  args:
+  - serve
+  port: 8080
+  region: a
+  spread: true
+  mirrorEnabled: true
+  terminationGracePeriodSeconds: 360
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: '1'
+      memory: 2Gi
+  service:
+    enabled: true
+  hpa:
+    enabled: true
+    minReplicas: 99
+    maxReplicas: 120
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: true
+    maxUnavailable: 1
+  gateway:
+    enabled: true
+    host: video.example
+    tlsSecretName: video-tls
+  destinationRule:
+    maxConnections: 1024
+    maxEjectionPercent: 33
+  updateStrategy:
+    maxSurge: 30%
+    maxUnavailable: 0
+  probes:
+    enabled: true
+  lifecycle:
+    preStopSeconds: 15

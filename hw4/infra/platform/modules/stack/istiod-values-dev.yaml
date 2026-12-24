@@ -1,0 +1,4 @@
+replicaCount: 1
+autoscaleEnabled: false
+resources:
+  requests: {cpu: 750m, memory: 768Mi}

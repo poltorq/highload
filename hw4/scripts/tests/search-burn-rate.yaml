@@ -1,0 +1,117 @@
+rule_files:
+  - monitoring-search-slo-rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: Здоровый поиск с границей бакета Prometheus 3
+    interval: 1m
+    input_series:
+      - series: istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200"}
+        values: 0+1250000x75
+      - series: istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}
+        values: 0+1250000x75
+      - series: istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000.0"}
+        values: 0+1250000x75
+    promql_expr_test:
+      - expr: video:search_latency_burn:ratio1h
+        eval_time: 75m
+        exp_samples:
+          - labels: 'video:search_latency_burn:ratio1h'
+            value: 0
+      - expr: video:search_latency_burn:ratio5m
+        eval_time: 75m
+        exp_samples:
+          - labels: 'video:search_latency_burn:ratio5m'
+            value: 0
+    alert_rule_test:
+      - alertname: VideoSearchLatencyFastBurn
+        eval_time: 75m
+        exp_alerts: []
+  - name: На пороге уведомлений нет
+    interval: 1m
+    # За минуту 18 000 ошибок из 1 250 000 запросов.
+    # Все ответы 200 укладываются в секунду.
+    input_series:
+      - series: &success istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200"}
+        values: 0+1232000x75
+      - series: &error istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="504"}
+        values: 0+18000x75
+      - series: &all_success istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}
+        values: 0+1232000x75
+      - series: &fast istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000.0"}
+        values: 0+1232000x75
+    alert_rule_test:
+      - alertname: VideoSearchAvailabilityFastBurn
+        eval_time: 75m
+        exp_alerts: []
+      - alertname: VideoSearchLatencyFastBurn
+        eval_time: 75m
+        exp_alerts: []
+  - name: Чуть выше порога доступности срабатывает только её алерт
+    interval: 1m
+    # На одну ошибку больше за минуту; для задержки это ещё ниже порога.
+    input_series:
+      - series: *success
+        values: 0+1231999x75
+      - series: *error
+        values: 0+18001x75
+      - series: *all_success
+        values: 0+1231999x75
+      - series: *fast
+        values: 0+1231999x75
+    alert_rule_test:
+      - alertname: VideoSearchAvailabilityFastBurn
+        eval_time: 75m
+        exp_alerts:
+          - exp_labels: &page
+              scenario: uc03_search
+              severity: page
+            exp_annotations:
+              summary: Сбои поиска (UC-03)
+              description: Доля ошибок выше 1,44% и за последний час, и за последние 5 минут.
+      - alertname: VideoSearchLatencyFastBurn
+        eval_time: 75m
+        exp_alerts: []
+  - name: На пороге задержки её алерт не срабатывает
+    interval: 1m
+    # 180 000 медленных ответов из 1 250 000 успешных: ровно 14,4%.
+    input_series:
+      - series: *success
+        values: 0+1250000x75
+      - series: *all_success
+        values: 0+1250000x75
+      - series: *fast
+        values: 0+1070000x75
+    alert_rule_test:
+      - alertname: VideoSearchLatencyFastBurn
+        eval_time: 75m
+        exp_alerts: []
+  - name: Чуть выше порога задержки срабатывает её алерт
+    interval: 1m
+    input_series:
+      - series: *success
+        values: 0+1250000x75
+      - series: *all_success
+        values: 0+1250000x75
+      - series: *fast
+        values: 0+1069999x75
+    alert_rule_test:
+      - alertname: VideoSearchLatencyFastBurn
+        eval_time: 75m
+        exp_alerts:
+          - exp_labels: *page
+            exp_annotations:
+              summary: Медленные ответы поиска (UC-03)
+              description: Больше 14,4% успешных запросов длились дольше секунды в обоих окнах (1 час и 5 минут).
+  - name: Месячная доля быстрых ответов с границей 1000.0
+    interval: 1h
+    input_series:
+      - series: istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}
+        values: 0+100x720
+      - series: istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000.0"}
+        values: 0+100x720
+    promql_expr_test:
+      - expr: video:search_latency:ratio30d
+        eval_time: 30d
+        exp_samples:
+          - labels: 'video:search_latency:ratio30d'
+            value: 1

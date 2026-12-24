@@ -1,0 +1,37 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: video-workloads
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/poltorq/highload.git
+  destinations:
+    - server: https://dev.k8s.example.com
+      namespace: video
+    - server: https://prod-a.k8s.example.com
+      namespace: video
+    - server: https://prod-b.k8s.example.com
+      namespace: video
+    - server: https://prod-c.k8s.example.com
+      namespace: video
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: "apps"
+      kind: Deployment
+    - group: "autoscaling"
+      kind: HorizontalPodAutoscaler
+    - group: "policy"
+      kind: PodDisruptionBudget
+    - group: "networking.istio.io"
+      kind: Gateway
+    - group: "networking.istio.io"
+      kind: VirtualService
+    - group: "networking.istio.io"
+      kind: DestinationRule
+    - group: "security.istio.io"
+      kind: PeerAuthentication

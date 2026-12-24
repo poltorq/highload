@@ -1,0 +1,42 @@
+service:
+  repairExecutorLimit: 120
+  searchIndexReplicas: 2
+  replicaCount: 6
+  image:
+    repository: registry.example.com/video/video-worker
+    tag: 1.0.0
+  args:
+  - jobs
+  port: 8080
+  region: a
+  spread: true
+  mirrorEnabled: true
+  terminationGracePeriodSeconds: 900
+  resources:
+    requests:
+      cpu: '1'
+      memory: 4Gi
+    limits:
+      cpu: '2'
+      memory: 6Gi
+  service:
+    enabled: false
+  hpa:
+    enabled: false
+    minReplicas: 0
+    maxReplicas: 0
+    targetCPUUtilizationPercentage: 0
+  pdb:
+    enabled: true
+    maxUnavailable: 1
+  gateway:
+    enabled: false
+    host: ''
+    tlsSecretName: video-tls
+  updateStrategy:
+    maxSurge: 50%
+    maxUnavailable: 0
+  probes:
+    enabled: true
+  lifecycle:
+    preStopSeconds: 0

@@ -1,0 +1,23 @@
+{{- with .Values.destinationRule }}
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: {{ $.Release.Name }}
+spec:
+  host: {{ printf "%s.%s.svc.cluster.local" $.Release.Name $.Release.Namespace }}
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+    loadBalancer:
+      simple: LEAST_REQUEST
+    connectionPool:
+      tcp:
+        maxConnections: {{ .maxConnections }}
+    outlierDetection:
+      splitExternalLocalOriginErrors: true
+      consecutive5xxErrors: 0
+      consecutiveLocalOriginFailures: 3
+      interval: 5s
+      baseEjectionTime: 30s
+      maxEjectionPercent: {{ .maxEjectionPercent }}
+{{- end }}
