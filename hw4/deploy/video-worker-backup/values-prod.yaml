@@ -1,5 +1,9 @@
 service:
-  replicaCount: 120
+  replicaCount: 240
+  repairMaxInFlight: 512
+  repairMaxVideosInFlight: 16
+  repairMaxObjectsPerVideo: 32
+  fastZoneEviction: true
   image:
     repository: registry.example.com/video/video-worker
     tag: 1.0.0
@@ -32,7 +36,7 @@ service:
     host: ''
     tlsSecretName: video-tls
   updateStrategy:
-    maxSurge: 1
+    maxSurge: 25%
     maxUnavailable: 0
   probes:
     enabled: false

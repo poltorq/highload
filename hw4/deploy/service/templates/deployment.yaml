@@ -30,6 +30,11 @@ spec:
     spec:
       serviceAccountName: {{ .Release.Name }}
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- if .Values.fastZoneEviction }}
+      tolerations:
+        - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 60}
+        - {key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 60}
+      {{- end }}
       {{- if .Values.spread }}
       topologySpreadConstraints:
         - maxSkew: 1
@@ -56,6 +61,14 @@ spec:
             - {name: MIRROR_REGION, valueFrom: {configMapKeyRef: {name: video-pair, key: mirrorRegion}}}
           {{- if hasKey .Values "searchIndexReplicas" }}
             - {name: OPENSEARCH_INDEX_REPLICAS, value: {{ .Values.searchIndexReplicas | quote }}}
+          {{- end }}
+          {{- if hasKey .Values "repairMaxInFlight" }}
+            - {name: REPAIR_MAX_IN_FLIGHT, value: {{ .Values.repairMaxInFlight | quote }}}
+            - {name: REPAIR_MAX_VIDEOS_IN_FLIGHT, value: {{ .Values.repairMaxVideosInFlight | quote }}}
+            - {name: REPAIR_MAX_OBJECTS_PER_VIDEO, value: {{ .Values.repairMaxObjectsPerVideo | quote }}}
+          {{- end }}
+          {{- if hasKey .Values "repairExecutorLimit" }}
+            - {name: REPAIR_EXECUTOR_LIMIT, value: {{ .Values.repairExecutorLimit | quote }}}
           {{- end }}
           {{- range $key := .Values.connections }}
           {{- $env := $key | upper | replace "-" "_" }}

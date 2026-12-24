@@ -1,4 +1,5 @@
 service:
+  repairExecutorLimit: 120
   searchIndexReplicas: 2
   replicaCount: 6
   image:
@@ -33,7 +34,7 @@ service:
     host: ''
     tlsSecretName: video-tls
   updateStrategy:
-    maxSurge: 1
+    maxSurge: 50%
     maxUnavailable: 0
   probes:
     enabled: false

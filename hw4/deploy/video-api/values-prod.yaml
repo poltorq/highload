@@ -35,7 +35,7 @@ service:
     maxConnections: 1024
     maxEjectionPercent: 33
   updateStrategy:
-    maxSurge: 1
+    maxSurge: 30%
     maxUnavailable: 0
   probes:
     enabled: true

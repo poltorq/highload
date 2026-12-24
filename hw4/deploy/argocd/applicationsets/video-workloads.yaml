@@ -18,15 +18,15 @@ spec:
                 - cluster: prod-a
                   environment: prod
                   server: https://prod-a.k8s.example.com
-                  revision: refs/tags/hw4-prod-verified
+                  revision: refs/heads/hws/HW-4
                 - cluster: prod-b
                   environment: prod
                   server: https://prod-b.k8s.example.com
-                  revision: refs/tags/hw4-prod-verified
+                  revision: refs/heads/hws/HW-4
                 - cluster: prod-c
                   environment: prod
                   server: https://prod-c.k8s.example.com
-                  revision: refs/tags/hw4-prod-verified
+                  revision: refs/heads/hws/HW-4
           - list:
               elements:
                 - component: video-api

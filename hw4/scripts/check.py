@@ -35,7 +35,7 @@ def resource_requests(container):
 total_millicores = total_mib = 0
 for name, minimum, maximum in [
     ("api", 99, 120), ("upload", 42, 54), ("telemetry", 42, 54),
-    ("worker-encode", 543, 543), ("worker-backup", 120, 120), ("worker-jobs", 6, 6)
+    ("worker-encode", 543, 543), ("worker-backup", 240, 240), ("worker-jobs", 6, 6)
 ]:
     docs = read_rendered("video-" + name)
     deployment = resource_spec(docs, "Deployment")
@@ -123,7 +123,7 @@ assert all(a + b <= limit for a, b, limit in components)
 total_millicores += budget[0]
 total_mib += budget[1]
 print(f"{env}: {total_millicores / 1000} CPU, {total_mib / 1024} GiB")
-assert (total_millicores, total_mib) == ((17857300, 35718.25 * 1024) if prod else (39100, 82.25 * 1024))
+assert (total_millicores, total_mib) == ((18109300, 35973.25 * 1024) if prod else (39100, 82.25 * 1024))
 
 connections = {
     "api": {"DATABASE_URL", "OPENSEARCH_URL", "REDIS_URL", "MEDIA_BUCKET", "STAGING_BUCKET"},
@@ -138,6 +138,10 @@ for name, local in connections.items():
     expected = local | {"REGION", "PAIR_EPOCH", "ACTIVE_REGION", "MIRROR_REGION"}
     if name == "worker-jobs":
         expected.add("OPENSEARCH_INDEX_REPLICAS")
+        if prod:
+            expected.add("REPAIR_EXECUTOR_LIMIT")
+    if name == "worker-backup" and prod:
+        expected.update({"REPAIR_MAX_IN_FLIGHT", "REPAIR_MAX_VIDEOS_IN_FLIGHT", "REPAIR_MAX_OBJECTS_PER_VIDEO"})
     if prod:
         expected.update("MIRROR_" + key for key in local & {"DATABASE_URL", "MEDIA_BUCKET", "STAGING_BUCKET"})
     base = resource_spec(read_rendered("video-" + name), "Deployment")

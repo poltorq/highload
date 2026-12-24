@@ -1,4 +1,5 @@
 service:
+  fastZoneEviction: true
   replicaCount: 543
   image:
     repository: registry.example.com/video/video-worker
@@ -32,7 +33,7 @@ service:
     host: ''
     tlsSecretName: video-tls
   updateStrategy:
-    maxSurge: 1
+    maxSurge: 25%
     maxUnavailable: 0
   probes:
     enabled: false
