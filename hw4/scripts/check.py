@@ -34,7 +34,7 @@ def resource_requests(container):
 
 total_millicores = total_mib = 0
 for name, minimum, maximum in [
-    ("api", 15, 18), ("upload", 42, 54), ("telemetry", 42, 54),
+    ("api", 99, 120), ("upload", 42, 54), ("telemetry", 42, 54),
     ("worker-encode", 543, 543), ("worker-backup", 120, 120), ("worker-jobs", 6, 6)
 ]:
     docs = read_rendered("video-" + name)
@@ -44,6 +44,19 @@ for name, minimum, maximum in [
     assert pod["metadata"]["annotations"]["sidecar.istio.io/proxyCPU"] == "100m"
     assert pod["metadata"]["annotations"]["sidecar.istio.io/proxyMemory"] == "128Mi"
     app = pod["spec"]["containers"][0]
+    if name == "api":
+        routes = {route["name"]: route for route in resource_spec(docs, "VirtualService")["http"]}
+        for route_name, size_class, timeout in (
+            ("complete-upload-standard", "standard", "180s"),
+            ("complete-upload-large", "large", "320s"),
+        ):
+            route = routes[route_name]
+            match, = route["match"]
+            assert match["method"]["exact"] == "POST"
+            assert match["uri"]["regex"] == r"^/api/v1/uploads/[^/]+/complete$"
+            assert match["headers"]["x-upload-size-class"]["exact"] == size_class
+            assert route["timeout"] == timeout
+            assert route["retries"]["attempts"] == 0
     millicores, mib = resource_requests(app)
     if name == "upload":
         assert mib == 8192 and app["resources"]["limits"]["memory"] == "12Gi"
@@ -110,7 +123,7 @@ assert all(a + b <= limit for a, b, limit in components)
 total_millicores += budget[0]
 total_mib += budget[1]
 print(f"{env}: {total_millicores / 1000} CPU, {total_mib / 1024} GiB")
-assert (total_millicores, total_mib) == ((17796100, 35603.5 * 1024) if prod else (39100, 82.25 * 1024))
+assert (total_millicores, total_mib) == ((17857300, 35718.25 * 1024) if prod else (39100, 82.25 * 1024))
 
 connections = {
     "api": {"DATABASE_URL", "OPENSEARCH_URL", "REDIS_URL", "MEDIA_BUCKET", "STAGING_BUCKET"},
@@ -123,6 +136,8 @@ connections = {
 }
 for name, local in connections.items():
     expected = local | {"REGION", "PAIR_EPOCH", "ACTIVE_REGION", "MIRROR_REGION"}
+    if name == "worker-jobs":
+        expected.add("OPENSEARCH_INDEX_REPLICAS")
     if prod:
         expected.update("MIRROR_" + key for key in local & {"DATABASE_URL", "MEDIA_BUCKET", "STAGING_BUCKET"})
     base = resource_spec(read_rendered("video-" + name), "Deployment")
@@ -133,6 +148,8 @@ for name, local in connections.items():
         pod = deployment["template"]["spec"]
         variables = {entry["name"]: entry for entry in pod["containers"][0]["env"]}
         assert variables.keys() == expected, (chart, variables.keys() ^ expected)
+        if name == "worker-jobs":
+            assert variables["OPENSEARCH_INDEX_REPLICAS"]["value"] == ("2" if prod else "0"), chart
         assert variables["REGION"]["value"] == (suffix[-1:] or "a"), chart
         if name == "api":
             assert pod["terminationGracePeriodSeconds"] >= 345, chart

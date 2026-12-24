@@ -29,6 +29,12 @@ spec:
             {{- else }}
             exact: {{ .path | quote }}
             {{- end }}
+          {{- if .headers }}
+          headers:
+            {{- range $header, $value := .headers }}
+            {{ $header }}: {exact: {{ $value | quote }}}
+            {{- end }}
+          {{- end }}
       timeout: {{ .timeout }}
       retries: {attempts: 0}
       route:

@@ -52,9 +52,17 @@ service:
       method: GET
       pathRegex: '^/api/v1/uploads/[^/]+$'
       timeout: 2s
-    - name: complete-upload
+    - name: complete-upload-standard
       method: POST
       pathRegex: '^/api/v1/uploads/[^/]+/complete$'
+      headers:
+        x-upload-size-class: standard
+      timeout: 180s
+    - name: complete-upload-large
+      method: POST
+      pathRegex: '^/api/v1/uploads/[^/]+/complete$'
+      headers:
+        x-upload-size-class: large
       timeout: 320s
     - name: publish
       method: POST

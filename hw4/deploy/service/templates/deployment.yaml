@@ -54,6 +54,9 @@ spec:
             - {name: PAIR_EPOCH, valueFrom: {configMapKeyRef: {name: video-pair, key: pairEpoch}}}
             - {name: ACTIVE_REGION, valueFrom: {configMapKeyRef: {name: video-pair, key: activeRegion}}}
             - {name: MIRROR_REGION, valueFrom: {configMapKeyRef: {name: video-pair, key: mirrorRegion}}}
+          {{- if hasKey .Values "searchIndexReplicas" }}
+            - {name: OPENSEARCH_INDEX_REPLICAS, value: {{ .Values.searchIndexReplicas | quote }}}
+          {{- end }}
           {{- range $key := .Values.connections }}
           {{- $env := $key | upper | replace "-" "_" }}
           {{- if hasSuffix "-url" $key }}

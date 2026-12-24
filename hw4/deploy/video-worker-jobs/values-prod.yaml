@@ -1,4 +1,5 @@
 service:
+  searchIndexReplicas: 2
   replicaCount: 6
   image:
     repository: registry.example.com/video/video-worker

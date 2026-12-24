@@ -17,7 +17,7 @@ spec:
             sum(increase(istio_requests_total{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code!="400"}[30d]))
         - record: video:search_latency:ratio30d
           expr: |
-            (sum(increase(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000"}[30d])) or vector(0))
+            (sum(increase(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000.0"}[30d])) or vector(0))
             /
             sum(increase(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}[30d]))
     - name: video.search.burn
@@ -40,14 +40,14 @@ spec:
         - record: video:search_latency_burn:ratio1h
           expr: |
             (1 -
-              (sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000"}[1h])) or vector(0))
+              (sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000.0"}[1h])) or vector(0))
               /
               sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}[1h]))
             ) / 0.01
         - record: video:search_latency_burn:ratio5m
           expr: |
             (1 -
-              (sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000"}[5m])) or vector(0))
+              (sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="1000.0"}[5m])) or vector(0))
               /
               sum(rate(istio_request_duration_milliseconds_bucket{scrape_source="ingress_gateway",reporter="source",scenario="uc03_search",response_code="200",le="+Inf"}[5m]))
             ) / 0.01
