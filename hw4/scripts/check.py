@@ -44,6 +44,8 @@ for name, minimum, maximum in [
     assert pod["metadata"]["annotations"]["sidecar.istio.io/proxyCPU"] == "100m"
     assert pod["metadata"]["annotations"]["sidecar.istio.io/proxyMemory"] == "128Mi"
     app = pod["spec"]["containers"][0]
+    for probe in ("startupProbe", "readinessProbe", "livenessProbe"):
+        assert probe in app, (name, probe)
     if name == "api":
         routes = {route["name"]: route for route in resource_spec(docs, "VirtualService")["http"]}
         for route_name, size_class, timeout in (

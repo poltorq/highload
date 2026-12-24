@@ -34,6 +34,6 @@ service:
     maxSurge: 1
     maxUnavailable: 0
   probes:
-    enabled: false
+    enabled: true
   lifecycle:
     preStopSeconds: 0
