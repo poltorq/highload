@@ -1,4 +1,5 @@
 service:
+  searchIndexReplicas: 0
   connections: [database-url, opensearch-url, redis-url, media-bucket, staging-bucket, vault-bucket]
   replicaCount: 1
   image:

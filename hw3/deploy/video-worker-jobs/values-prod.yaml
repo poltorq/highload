@@ -1,4 +1,6 @@
 service:
+  searchIndexReplicas: 2
+  repairExecutorLimit: 120
   replicaCount: 6
   image:
     repository: registry.example.com/video/video-worker
@@ -32,9 +34,9 @@ service:
     host: ''
     tlsSecretName: video-tls
   updateStrategy:
-    maxSurge: 1
+    maxSurge: 50%
     maxUnavailable: 0
   probes:
-    enabled: false
+    enabled: true
   lifecycle:
     preStopSeconds: 0

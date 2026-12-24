@@ -39,20 +39,29 @@ resource "aws_cloudfront_distribution" "media" {
     }
   }
 
+  dynamic "origin" {
+    for_each = var.environment == "prod" ? [1] : []
+    content {
+      domain_name              = module.c[0].media_bucket_domain
+      origin_id                = "media-c"
+      origin_access_control_id = aws_cloudfront_origin_access_control.media.id
+    }
+  }
+
   dynamic "origin_group" {
     for_each = var.environment == "prod" ? [1] : []
     content {
       origin_id = "media-pair"
       failover_criteria {
-        status_codes = [500, 502, 503, 504]
+        status_codes = [403, 404, 500, 502, 503, 504]
       }
 
       member {
-        origin_id = "media-a"
+        origin_id = "media-${var.cdn_primary_region}"
       }
 
       member {
-        origin_id = "media-b"
+        origin_id = "media-${var.cdn_secondary_region}"
       }
     }
   }
@@ -125,6 +134,29 @@ resource "aws_s3_bucket_policy" "media_b_cdn" {
 
       Action   = ["s3:GetObject"]
       Resource = ["${module.b[0].media_bucket_arn}/media/*"]
+      Condition = {
+        StringEquals = {
+          "AWS:SourceArn" = aws_cloudfront_distribution.media.arn
+        }
+      }
+    }]
+  })
+}
+
+resource "aws_s3_bucket_policy" "media_c_cdn" {
+  count    = var.environment == "prod" ? 1 : 0
+  provider = aws.c
+  bucket   = module.c[0].media_bucket
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid    = "AllowCloudFrontPublishedOnly"
+      Effect = "Allow"
+      Principal = {
+        Service = "cloudfront.amazonaws.com"
+      }
+      Action   = ["s3:GetObject"]
+      Resource = ["${module.c[0].media_bucket_arn}/media/*"]
       Condition = {
         StringEquals = {
           "AWS:SourceArn" = aws_cloudfront_distribution.media.arn

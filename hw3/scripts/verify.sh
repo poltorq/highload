@@ -22,6 +22,10 @@ for dir in infra/terraform infra/platform; do
     for env in dev prod; do
       terraform test -var-file="envs/$env.tfvars"
     done
+    if [[ $dir == infra/terraform ]]; then
+      terraform test -var-file=envs/prod.tfvars -var='cdn_secondary_region=c'
+      terraform test -var-file=envs/prod.tfvars -var='cdn_primary_region=b' -var='cdn_secondary_region=c'
+    fi
   )
 done
 cp -R deploy "$workdir/deploy"

@@ -42,4 +42,11 @@ run "topology" {
     condition     = var.search_size == (var.environment == "prod" ? 500 : 10)
     error_message = "Размер диска OpenSearch расходится с таблицей STORAGE."
   }
+  assert {
+    condition = var.environment == "dev" ? true : (
+      one(aws_cloudfront_distribution.media.origin_group).member[0].origin_id == "media-${var.cdn_primary_region}" &&
+      one(aws_cloudfront_distribution.media.origin_group).member[1].origin_id == "media-${var.cdn_secondary_region}"
+    )
+    error_message = "Пара CDN не совпадает с выбранными рабочими регионами."
+  }
 }

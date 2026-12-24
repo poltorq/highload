@@ -6,5 +6,7 @@ bucket_prefix              = "REPLACE-WITH-GLOBALLY-UNIQUE-PREFIX"
 db_size                    = 500
 search_size                = 500
 cache_nodes                = 3
+cdn_primary_region         = "a"
+cdn_secondary_region       = "b"
 vault_account_id           = "000000000000" # Укажите номер архивного аккаунта.
 cloudfront_public_key_path = "REPLACE-WITH-PUBLIC-KEY-PEM-PATH"

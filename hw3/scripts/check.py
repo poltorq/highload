@@ -32,8 +32,8 @@ def requests(container):
 
 cpu = memory = 0
 for name, minimum, maximum in [
-    ("api", 15, 18), ("upload", 42, 54), ("telemetry", 42, 54),
-    ("worker-encode", 543, 543), ("worker-backup", 120, 120), ("worker-jobs", 6, 6)
+    ("api", 99, 120), ("upload", 42, 54), ("telemetry", 42, 54),
+    ("worker-encode", 543, 543), ("worker-backup", 240, 240), ("worker-jobs", 6, 6)
 ]:
     docs = read("video-" + name)
     deployment = one(docs, "Deployment")
@@ -41,7 +41,15 @@ for name, minimum, maximum in [
     assert pod["metadata"]["annotations"]["sidecar.istio.io/nativeSidecar"] == "true"
     assert pod["metadata"]["annotations"]["sidecar.istio.io/proxyCPU"] == "100m"
     assert pod["metadata"]["annotations"]["sidecar.istio.io/proxyMemory"] == "128Mi"
+    if prod and name in ("worker-encode", "worker-backup"):
+        tolerations = pod["spec"]["tolerations"]
+        assert {entry["key"] for entry in tolerations} == {
+            "node.kubernetes.io/not-ready", "node.kubernetes.io/unreachable"
+        }
+        assert all(entry["tolerationSeconds"] == 60 for entry in tolerations)
     app = pod["spec"]["containers"][0]
+    for probe in ("startupProbe", "readinessProbe", "livenessProbe"):
+        assert probe in app, (name, probe)
     if name == "upload":
         assert requests(app)[1] == 8192 and app["resources"]["limits"]["memory"] == "12Gi"
     if name == "worker-jobs":
@@ -103,7 +111,7 @@ assert all(a + b <= limit for a, b, limit in zip(requests(operator), requests(pr
 cpu += budget[0]
 memory += budget[1]
 print(f"{env}: {cpu / 1000} CPU, {memory / 1024} GiB")
-assert (cpu, memory) == ((17796100, 35603.5 * 1024) if prod else (39100, 82.25 * 1024))
+assert (cpu, memory) == ((18109300, 35973.25 * 1024) if prod else (39100, 82.25 * 1024))
 
 connections = {
     "api": {"DATABASE_URL", "OPENSEARCH_URL", "REDIS_URL", "MEDIA_BUCKET", "STAGING_BUCKET"},
@@ -116,6 +124,12 @@ connections = {
 }
 for name, local in connections.items():
     expected = local | {"REGION", "PAIR_EPOCH", "ACTIVE_REGION", "MIRROR_REGION"}
+    if name == "worker-jobs":
+        expected.add("OPENSEARCH_INDEX_REPLICAS")
+        if prod:
+            expected.add("REPAIR_EXECUTOR_LIMIT")
+    if prod and name == "worker-backup":
+        expected.update({"REPAIR_MAX_IN_FLIGHT", "REPAIR_MAX_VIDEOS_IN_FLIGHT", "REPAIR_MAX_OBJECTS_PER_VIDEO"})
     if prod:
         expected.update("MIRROR_" + key for key in local & {"DATABASE_URL", "MEDIA_BUCKET", "STAGING_BUCKET"})
     base = one(read("video-" + name), "Deployment")
@@ -126,6 +140,17 @@ for name, local in connections.items():
         pod = deployment["template"]["spec"]
         variables = {entry["name"]: entry for entry in pod["containers"][0]["env"]}
         assert variables.keys() == expected, (chart, variables.keys() ^ expected)
+        if name == "worker-jobs":
+            assert variables["OPENSEARCH_INDEX_REPLICAS"]["value"] == ("2" if prod else "0"), chart
+            if prod:
+                assert variables["REPAIR_EXECUTOR_LIMIT"]["value"] == "120", chart
+        if prod and name == "worker-backup":
+            assert {key: variables[key]["value"] for key in (
+                "REPAIR_MAX_IN_FLIGHT", "REPAIR_MAX_VIDEOS_IN_FLIGHT", "REPAIR_MAX_OBJECTS_PER_VIDEO"
+            )} == {
+                "REPAIR_MAX_IN_FLIGHT": "512", "REPAIR_MAX_VIDEOS_IN_FLIGHT": "16",
+                "REPAIR_MAX_OBJECTS_PER_VIDEO": "32"
+            }, chart
         assert variables["REGION"]["value"] == (suffix[-1:] or "a"), chart
         if name == "api":
             assert pod["terminationGracePeriodSeconds"] >= 345, chart
