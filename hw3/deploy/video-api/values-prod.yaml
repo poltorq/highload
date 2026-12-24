@@ -1,5 +1,5 @@
 service:
-  replicaCount: 18
+  replicaCount: 120
   image:
     repository: registry.example.com/video/video-api
     tag: 1.0.0
@@ -21,8 +21,8 @@ service:
     enabled: true
   hpa:
     enabled: true
-    minReplicas: 15
-    maxReplicas: 18
+    minReplicas: 99
+    maxReplicas: 120
     targetCPUUtilizationPercentage: 70
   pdb:
     enabled: true
@@ -32,7 +32,7 @@ service:
     host: api.example.com
     tlsSecretName: video-tls
   updateStrategy:
-    maxSurge: 1
+    maxSurge: 30%
     maxUnavailable: 0
   probes:
     enabled: true

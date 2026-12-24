@@ -32,7 +32,7 @@ service:
     host: upload.example.com
     tlsSecretName: video-tls
   updateStrategy:
-    maxSurge: 1
+    maxSurge: 30%
     maxUnavailable: 0
   probes:
     enabled: true

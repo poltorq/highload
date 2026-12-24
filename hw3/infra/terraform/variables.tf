@@ -44,6 +44,25 @@ variable "cache_nodes" {
   type = number
 }
 
+variable "cdn_primary_region" {
+  type = string
+  validation {
+    condition     = var.environment == "dev" ? var.cdn_primary_region == "a" : contains(["a", "b", "c"], var.cdn_primary_region)
+    error_message = "Выберите существующий регион CDN."
+  }
+}
+
+variable "cdn_secondary_region" {
+  type = string
+  validation {
+    condition = var.environment == "dev" ? var.cdn_secondary_region == "a" : (
+      contains(["a", "b", "c"], var.cdn_secondary_region) &&
+      var.cdn_secondary_region != var.cdn_primary_region
+    )
+    error_message = "В prod резервный регион CDN должен отличаться от основного."
+  }
+}
+
 variable "vault_account_id" {
   type = string
 }
